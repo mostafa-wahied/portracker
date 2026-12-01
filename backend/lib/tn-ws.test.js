@@ -211,6 +211,64 @@ describe("TrueNAS real WebSocket transport", () => {
   });
 });
 
+describe("TrueNAS TLS certificate verification", () => {
+  afterEach(() => {
+    delete process.env.TRUENAS_CERT_SHA256;
+    delete process.env.TRUENAS_CA_FILE;
+  });
+
+  test("authenticates when the certificate matches TRUENAS_CERT_SHA256", async () => {
+    await withTlsFixture(async ({ fingerprint, url, logins }) => {
+      process.env.TRUENAS_CERT_SHA256 = fingerprint.toLowerCase();
+      const session = await connectWs({ apiKey: "test-only", timeoutMs: 1500 });
+      session.closeFn();
+      expect(logins).toHaveLength(1);
+      expect(url).toMatch(/^wss:/);
+    });
+  });
+
+  test("does not send the API key when the certificate does not match TRUENAS_CERT_SHA256", async () => {
+    await withTlsFixture(async ({ logins }) => {
+      process.env.TRUENAS_CERT_SHA256 = "AB".repeat(32);
+      await expect(connectWs({ apiKey: "test-only", timeoutMs: 1500 })).rejects.toThrow(/TRUENAS_CERT_SHA256/);
+      expect(logins).toHaveLength(0);
+    });
+  });
+
+  test("rejects a malformed TRUENAS_CERT_SHA256 before connecting", async () => {
+    process.env.TRUENAS_CERT_SHA256 = "not-a-fingerprint";
+    await expect(connectWs({ apiKey: "test-only", timeoutMs: 100 })).rejects.toThrow(/TRUENAS_CERT_SHA256/);
+    expect(WebSocket).not.toHaveBeenCalled();
+  });
+
+  test("verifies the certificate against TRUENAS_CA_FILE", async () => {
+    await withTlsFixture(async ({ certFile, logins }) => {
+      process.env.TRUENAS_CA_FILE = certFile;
+      const session = await connectWs({ apiKey: "test-only", timeoutMs: 1500 });
+      session.closeFn();
+      expect(logins).toHaveLength(1);
+    }, "localhost");
+  });
+
+  test("does not send the API key when the certificate is not signed by TRUENAS_CA_FILE", async () => {
+    const fs = require("node:fs");
+    const os = require("node:os");
+    const path = require("node:path");
+    const { execFileSync } = require("node:child_process");
+    const other = fs.mkdtempSync(path.join(os.tmpdir(), "portracker-ca-"));
+    try {
+      execFileSync("openssl", ["req", "-x509", "-newkey", "rsa:2048", "-nodes", "-keyout", `${other}/key.pem`, "-out", `${other}/cert.pem`, "-subj", "/CN=localhost", "-days", "1"], { stdio: "ignore", timeout: 10000 });
+      await withTlsFixture(async ({ logins }) => {
+        process.env.TRUENAS_CA_FILE = `${other}/cert.pem`;
+        await expect(connectWs({ apiKey: "test-only", timeoutMs: 1500 })).rejects.toThrow();
+        expect(logins).toHaveLength(0);
+      }, "localhost");
+    } finally {
+      fs.rmSync(other, { recursive: true, force: true });
+    }
+  });
+});
+
 describe("TrueNAS request errors", () => {
   test("keeps only the TrueNAS error name from a failed request", async () => {
     const pending = connectWs({ apiKey: "test-only", timeoutMs: 100 });
@@ -234,4 +292,46 @@ function authenticate(socket, result = true) {
   socket.emit("open");
   socket.emit("message", Buffer.from(JSON.stringify({ msg: "connected" })));
   socket.emit("message", Buffer.from(JSON.stringify({ msg: "result", id: "auth", ...(result?.error ? result : { result }) })));
+}
+async function withTlsFixture(run, host = "127.0.0.1") {
+  jestObject.useRealTimers();
+  const fs = require("node:fs");
+  const os = require("node:os");
+  const path = require("node:path");
+  const crypto = require("node:crypto");
+  const { once } = require("node:events");
+  const { execFileSync } = require("node:child_process");
+  const https = require("node:https");
+  const ActualWebSocket = jestObject.requireActual("ws");
+  WebSocket.mockImplementation((...args) => new ActualWebSocket(...args));
+  const directory = fs.mkdtempSync(path.join(os.tmpdir(), "portracker-tls-"));
+  const logins = [];
+  let server;
+  let websocketServer;
+  try {
+    execFileSync("openssl", ["req", "-x509", "-newkey", "rsa:2048", "-nodes", "-keyout", `${directory}/key.pem`, "-out", `${directory}/cert.pem`, "-subj", "/CN=localhost", "-addext", "subjectAltName=DNS:localhost", "-days", "1"], { stdio: "ignore", timeout: 10000 });
+    const cert = fs.readFileSync(`${directory}/cert.pem`);
+    server = https.createServer({ key: fs.readFileSync(`${directory}/key.pem`), cert });
+    websocketServer = new ActualWebSocket.Server({ server });
+    websocketServer.on("connection", socket => {
+      socket.on("message", data => {
+        const message = JSON.parse(data);
+        if (message.msg === "connect") socket.send(JSON.stringify({ msg: "connected" }));
+        else if (message.method === "auth.login_with_api_key") {
+          logins.push(message.params[0]);
+          socket.send(JSON.stringify({ msg: "result", id: message.id, result: true }));
+        }
+      });
+    });
+    server.listen(0, "127.0.0.1");
+    await once(server, "listening");
+    const url = `wss://${host}:${server.address().port}/websocket`;
+    generateWebSocketURLs.mockReturnValue([url]);
+    await run({ fingerprint: new crypto.X509Certificate(cert).fingerprint256, certFile: `${directory}/cert.pem`, url, logins });
+  } finally {
+    websocketServer?.clients.forEach(socket => socket.terminate());
+    if (websocketServer) await new Promise(resolve => websocketServer.close(resolve));
+    if (server) await new Promise(resolve => server.close(resolve));
+    fs.rmSync(directory, { recursive: true, force: true });
+  }
 }

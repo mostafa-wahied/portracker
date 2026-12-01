@@ -3,6 +3,7 @@
  * Provides communication with TrueNAS middleware via WebSocket
  */
 
+const fs = require("node:fs");
 const WebSocket = require("ws");
 const { Logger } = require('./logger');
 const {
@@ -151,10 +152,35 @@ function createSession(socket) {
   return { requestFn, closeFn: close, isConnected: () => !closed && socket.readyState === WebSocket.OPEN };
 }
 
-function connectEndpoint(url, apiKey, signal, timeoutMs) {
+let warnedUnverified = false;
+
+function normalizeFingerprint(value) {
+  return String(value || "").replace(/[^0-9a-f]/gi, "").toUpperCase();
+}
+
+function tlsSettings(env = process.env) {
+  const pin = normalizeFingerprint(env.TRUENAS_CERT_SHA256);
+  if (env.TRUENAS_CERT_SHA256 && pin.length !== 64) {
+    throw new Error("TRUENAS_CERT_SHA256 must be a SHA-256 certificate fingerprint");
+  }
+  if (pin) return { options: { rejectUnauthorized: false }, pin };
+  if (env.TRUENAS_CA_FILE) {
+    let ca;
+    try { ca = fs.readFileSync(env.TRUENAS_CA_FILE); }
+    catch { throw new Error("Unable to read TRUENAS_CA_FILE"); }
+    return { options: { rejectUnauthorized: true, ca } };
+  }
+  if (!warnedUnverified) {
+    warnedUnverified = true;
+    logger.warn("TrueNAS TLS certificate is not verified; set TRUENAS_CERT_SHA256 or TRUENAS_CA_FILE to verify it before sending the API key");
+  }
+  return { options: { rejectUnauthorized: false } };
+}
+
+function connectEndpoint(url, apiKey, signal, timeoutMs, tls) {
   return new Promise((resolve, reject) => {
     signal.throwIfAborted();
-    const socket = new WebSocket(url, { rejectUnauthorized: false, handshakeTimeout: timeoutMs });
+    const socket = new WebSocket(url, { ...tls.options, handshakeTimeout: timeoutMs });
     let settled = false;
     let authenticating = false;
 
@@ -164,6 +190,7 @@ function connectEndpoint(url, apiKey, signal, timeoutMs) {
       signal.removeEventListener("abort", abort);
       socket.removeListener("message", receive);
       socket.removeListener("open", open);
+      socket.removeListener("upgrade", upgrade);
       socket.removeListener("close", disconnected);
       socket.removeListener("error", failed);
       if (error) {
@@ -180,6 +207,11 @@ function connectEndpoint(url, apiKey, signal, timeoutMs) {
     function disconnected() { finish(new Error("TrueNAS WebSocket closed before authentication")); }
     function send(message) {
       try { socket.send(JSON.stringify(message)); } catch (error) { finish(error); }
+    }
+    function upgrade(response) {
+      if (!tls.pin) return;
+      const fingerprint = normalizeFingerprint(response?.socket?.getPeerCertificate?.()?.fingerprint256);
+      if (fingerprint !== tls.pin) finish(new Error("TrueNAS TLS certificate does not match TRUENAS_CERT_SHA256"));
     }
     function open() { send({ msg: "connect", version: "1", support: ["1"] }); }
 
@@ -203,6 +235,7 @@ function connectEndpoint(url, apiKey, signal, timeoutMs) {
     }
 
     signal.addEventListener("abort", abort, { once: true });
+    socket.once("upgrade", upgrade);
     socket.once("open", open);
     socket.on("message", receive);
     socket.once("error", failed);
@@ -214,6 +247,7 @@ function connectEndpoint(url, apiKey, signal, timeoutMs) {
 async function connectWs(options = {}) {
   if (!options.apiKey) throw new Error("No API key provided for WebSocket authentication");
   const timeoutMs = timeoutValue(options.timeoutMs ?? process.env.TRUENAS_WS_CONNECT_TIMEOUT_MS, 10000);
+  const tls = tlsSettings();
   const controller = new AbortController();
   const signal = options.signal ? AbortSignal.any([controller.signal, options.signal]) : controller.signal;
   const expiresAt = Date.now() + timeoutMs;
@@ -228,7 +262,7 @@ async function connectWs(options = {}) {
       const budget = Math.max(1, Math.floor((expiresAt - Date.now()) / (secureUrls.length - index)));
       const attemptTimer = setTimeout(() => attempt.abort(new Error("TrueNAS connection attempt timed out")), budget);
       try {
-        const session = await connectEndpoint(url, options.apiKey, AbortSignal.any([signal, attempt.signal]), budget);
+        const session = await connectEndpoint(url, options.apiKey, AbortSignal.any([signal, attempt.signal]), budget, tls);
         if (signal.aborted) { session.closeFn(); signal.throwIfAborted(); }
         return session;
       } catch (error) {
