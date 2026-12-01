@@ -228,6 +228,8 @@ Configure `portracker` using environment variables.
 | `PORT`\*           | The port the web application will run on.              | `4999`                |
 | `DATABASE_PATH`\*  | Path inside the container to the SQLite database file. | `/data/portracker.db` |
 | `TRUENAS_API_KEY`  | Optional API key for enhanced TrueNAS data collection. | ` `                   |
+| `TRUENAS_CERT_SHA256` | SHA-256 fingerprint of the TrueNAS TLS certificate. When set, the API key is only sent to a server presenting that certificate. Works with the default self-signed certificate. | _unset_ |
+| `TRUENAS_CA_FILE`  | Path to a PEM CA bundle used to verify the TrueNAS TLS certificate, including its hostname. | _unset_ |
 | `ENABLE_AUTH`      | Set to `true` to enable authentication (v1.2.0+).      | `false`               |
 | `SESSION_SECRET`   | Signing secret for browser-session cookies. Does not preserve sessions across app restarts. | _random_  |
 | `CORS_ORIGIN`      | Comma-separated browser origins for a separately hosted frontend or a reverse proxy that rewrites `Host`. Same-origin access needs no setting. | _disabled_ |
