@@ -21,6 +21,29 @@ Renaming a peer does not clear its key. A compromised configured peer can still 
 credentials intended for that peer; destination validation is not protection against a
 compromised trusted endpoint.
 
+## First-Time Admin Setup
+
+When `ENABLE_AUTH=true` and no admin account exists yet, `POST /api/auth/setup` requires a
+valid one-time setup token (`SETUP_TOKEN` environment variable of at least 8 characters, or a
+128-bit random token generated and logged at startup, rotating on restart until setup completes)
+and an atomic database write transaction. When `SETUP_TOKEN` is configured, setup attempts are
+rate-limited per client IP (behind a reverse proxy without forwarded-IP trust, clients share
+that limit; use a strong `SETUP_TOKEN` and restrict setup access). Automated provisioning
+calling `POST /api/auth/setup` must include `setupToken`. Once the first admin user is created,
+the setup token is invalidated and further setup requests are rejected. Keep `SETUP_TOKEN` and
+startup logs private, and restrict access until initial setup is complete.
+
+## TrueNAS Middleware Connection
+
+TrueNAS enhanced integration connects over `wss://` using `TRUENAS_API_KEY`. By default,
+when neither `TRUENAS_CERT_SHA256` nor `TRUENAS_CA_FILE` is set, TLS certificate verification
+is disabled for compatibility with TrueNAS's default self-signed certificate and a one-time
+warning (including the observed SHA-256 fingerprint) is logged at connection time. On shared or
+untrusted networks, set `TRUENAS_CERT_SHA256` (leaf certificate SHA-256 fingerprint pin; update
+upon certificate renewal) or `TRUENAS_CA_FILE` (PEM CA bundle with hostname verification,
+using `TRUENAS_WS_BASE` matching the certificate SAN), or both, so the API key is never
+transmitted to an unverified server.
+
 ## Peer Key Storage And Recovery
 
 Outbound peer keys require reversible storage because Portracker must send them to peers.

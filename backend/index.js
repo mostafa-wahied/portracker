@@ -19,6 +19,7 @@ const autoxposeRoutes = require('./routes/autoxpose');
 const settingsManager = require('./lib/settings-manager');
 const { registerServerRoutes } = require('./routes/servers');
 const recoveryManager = require('./lib/recovery-manager');
+const { initializeSetupToken } = require('./lib/setup-token');
 const { enrichComposeLabelsOnPorts: enrichComposeLabelsOnPortsImpl } = require('./lib/docker/compose-attribution');
 const { getDockerHostIP } = require('./lib/docker-host');
 const { buildContainerPortDetails, sanitizeDockerInspection, sanitizeInternalPortRows, sanitizeScanPayload } = require('./lib/docker/internal-ports');
@@ -491,12 +492,7 @@ app.use(session({
   resave: false,
   saveUninitialized: false,
   name: 'portracker.sid',
-  cookie: {
-    secure: false,
-    httpOnly: true,
-    maxAge: 24 * 60 * 60 * 1000,
-    sameSite: 'lax'
-  }
+  cookie: { secure: false, httpOnly: true, maxAge: 24 * 60 * 60 * 1000, sameSite: 'lax' }
 }));
 
 logger.info('Session middleware configured');
@@ -2469,10 +2465,7 @@ app.get("*", (req, res, _next) => {
         logger.error(`Failed to send ${indexPath} for ${req.path}: ${err.message}`);
       }
       if (!res.headersSent) {
-        res.status(404).json({
-          error: "Frontend entry point not found",
-          details: `Could not serve ${indexPath}. Ensure frontend is built and in public directory. Error: ${err.message}`,
-        });
+        res.status(404).json({ error: "Frontend entry point not found", details: `Could not serve ${indexPath}. Ensure frontend is built and in public directory. Error: ${err.message}` });
       }
     } else {
       logger.debug(`Successfully served frontend for ${req.path}`);
@@ -2483,18 +2476,21 @@ app.get("*", (req, res, _next) => {
 app.use((err, req, res, next) => {
   logger.fatal("Unhandled error in Express middleware:", err.stack || err.message);
   if (!res.headersSent) {
-    res
-      .status(500)
-      .json({ error: "Internal Server Error", details: err.message });
+    res.status(500).json({ error: "Internal Server Error", details: err.message });
   } else {
     next(err);
   }
 });
 
 logger.info(`About to call app.listen on port ${PORT}`);
-
-if (isAuthEnabled() && recoveryManager.isRecoveryModeEnabled()) {
-  recoveryManager.generateKey();
+if (isAuthEnabled()) {
+  if (recoveryManager.isRecoveryModeEnabled()) recoveryManager.generateKey();
+  try {
+    initializeSetupToken({ db, logger });
+  } catch (setupTokenError) {
+    logger.fatal("Setup token configuration failed:", setupTokenError.message);
+    process.exit(1);
+  }
 }
 
 const autoxposeClient = require('./lib/autoxpose-client');

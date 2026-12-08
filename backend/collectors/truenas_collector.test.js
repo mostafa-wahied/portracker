@@ -204,3 +204,36 @@ describe("TrueNAS container discovery", () => {
     expect(result.vms[1]).toMatchObject({ status: "stopped", memory: 536870912, platform_data: { container_type: "lxc" } });
   });
 });
+
+describe("TrueNAS Docker application container_port metadata", () => {
+  test("preserves bare container_port targets alongside prefixed internal targets and safe fallbacks", async () => {
+    const collector = fixture();
+    collector._ensureTrueNASClient = async () => {};
+    collector._collectEnhancedFeatures = async () => ({ failures: [] });
+    collector._getDockerContainers = async () => [{
+      id: "app-1",
+      name: "web",
+      status: "running",
+      image: "nginx:latest",
+      command: "nginx",
+      created: 1700000000,
+      networks: ["bridge"],
+    }];
+    collector._getDockerPorts = async () => [
+      { source: "docker", host_ip: "0.0.0.0", host_port: 32769, protocol: "tcp", container_id: "app-1", target: "80", internal: false, owner: "web" },
+      { source: "docker", host_ip: "0.0.0.0", host_port: 8443, protocol: "tcp", container_id: "app-1", target: "app123456789:8443(internal)", internal: true, owner: "web" },
+      { source: "docker", host_ip: "0.0.0.0", host_port: 9000, protocol: "tcp", container_id: "app-1", target: "invalid-target", internal: false, owner: "web" },
+      { source: "docker", host_ip: "0.0.0.0", host_port: 9001, protocol: "tcp", container_id: "app-1", target: null, internal: false, owner: "web" },
+    ];
+
+    const result = await collector.collectAll();
+    const app = result.applications.find((item) => item.id === "app-1");
+    expect(app).toBeDefined();
+    expect(app.platform_data.ports).toEqual([
+      expect.objectContaining({ host_port: 32769, container_port: 80, internal: false }),
+      expect.objectContaining({ host_port: 8443, container_port: 8443, internal: true }),
+      expect.objectContaining({ host_port: 9000, container_port: 9000, internal: false }),
+      expect.objectContaining({ host_port: 9001, container_port: 9001, internal: false }),
+    ]);
+  });
+});

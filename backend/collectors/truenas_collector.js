@@ -339,6 +339,14 @@ class TrueNASCollector extends BaseCollector {
     return [...passthroughEntries, ...processEntries.values()];
   }
 
+  _parseApplicationContainerPort(target, fallbackPort) {
+    const raw = target == null ? "" : String(target).trim();
+    const colonIndex = raw.lastIndexOf(":");
+    const segment = (colonIndex >= 0 ? raw.slice(colonIndex + 1) : raw).split("(")[0].split("/")[0].trim();
+    const parsed = /^\d+$/.test(segment) ? parseInt(segment, 10) : NaN;
+    return Number.isInteger(parsed) && parsed > 0 && parsed <= 65535 ? parsed : fallbackPort;
+  }
+
   _getApplicationPortMappingKey(port) {
     const hostIp = this._resolveHostIP(port.host_ip);
     const hostPort = parseInt(port.host_port, 10);
@@ -1252,13 +1260,11 @@ class TrueNASCollector extends BaseCollector {
         const portsByContainer = new Map();
         dockerPorts.forEach(port => {
           if (port.container_id) {
-            if (!portsByContainer.has(port.container_id)) {
-              portsByContainer.set(port.container_id, []);
-            }
+            if (!portsByContainer.has(port.container_id)) portsByContainer.set(port.container_id, []);
             portsByContainer.get(port.container_id).push({
               host_ip: port.host_ip,
               host_port: port.host_port,
-              container_port: parseInt(port.target.toString().split(':')[1]?.split('(')[0] || port.host_port),
+              container_port: this._parseApplicationContainerPort(port.target, port.host_port),
               protocol: port.protocol,
               internal: port.internal || false
             });
@@ -2345,14 +2351,6 @@ class TrueNASCollector extends BaseCollector {
       return new Map();
     }
   }
-
-  /**
-   * Generic cache wrapper for expensive operations
-   * @param {string} cacheKey Cache key identifier
-   * @param {Function} fetchFunction Function to call if cache miss
-   * @param {number} customTimeout Optional custom timeout override
-   * @returns {Promise<any>} Cached or fresh data
-   */
 }
 
 module.exports = TrueNASCollector;

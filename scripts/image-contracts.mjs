@@ -18,6 +18,7 @@ const fixture = `${prefix}-fixture`;
 const relay = `${prefix}-relay`;
 const authenticatedPeer = `${prefix}-authenticated-peer`;
 const directory = fs.mkdtempSync(path.join(os.tmpdir(), prefix));
+const setupToken = 'disposable-contract-setup-token';
 const credentials = { username: 'contract-user', password: crypto.randomBytes(24).toString('hex') };
 let baseline = 'mostafawahied/portracker@sha256:c7b4143ae32da4642a339d49ef5559c8408862eb1d1aacd9052df46e8ae225cb';
 let securityBaseline = process.env.SECURITY_BASELINE_IMAGE || null;
@@ -80,6 +81,7 @@ async function startApp(selectedImage, auth, enhanced = false, databasePath = '/
   containers.add(app);
   docker(['run', '-d', '--name', app, '--platform', platform, '--network', network, '--network-alias', 'app', '-v', `${volume}:/data`,
     '-e', `ENABLE_AUTH=${auth}`, '-e', 'SESSION_SECRET=disposable-contract-session-secret', '-e', `DATABASE_PATH=${databasePath}`,
+    ...(auth ? ['-e', `SETUP_TOKEN=${setupToken}`] : []),
     '-e', 'DOCKER_HOST=tcp://fixture:8080', '-e', 'PORT=4999',
     ...(enhanced ? ['-e', 'TRUENAS_API_KEY=contract-only-key', '-e', 'TRUENAS_WS_BASE=wss://fixture:9443', '-e', 'TRUENAS_WS_CONNECT_TIMEOUT_MS=2000', '-e', 'TRUENAS_TIMEOUT_MS=6000'] : []), selectedImage]);
   cookie = undefined;
@@ -95,7 +97,8 @@ function startRelay() {
 }
 function stopApp() { docker(['rm', '-f', app]); containers.delete(app); }
 async function login(setup = false) {
-  const response = await request(`/api/auth/${setup ? 'setup' : 'login'}`, { method: 'POST', body: credentials, captureCookie: true, cookie: false });
+  const payload = setup ? { ...credentials, setupToken } : credentials;
+  const response = await request(`/api/auth/${setup ? 'setup' : 'login'}`, { method: 'POST', body: payload, captureCookie: true, cookie: false });
   assert.equal(response.status, 200); assert(cookie);
 }
 async function seedPreviousRelease() {
@@ -187,9 +190,9 @@ async function confidentialDetails(options = {}) {
 async function authenticatedPeerContracts() {
   containers.add(authenticatedPeer);
   docker(['run', '-d', '--name', authenticatedPeer, '--platform', platform, '--network', network, '--network-alias', 'auth-peer', '--tmpfs', '/data',
-    '-e', 'ENABLE_AUTH=true', '-e', 'DATABASE_PATH=/data/peer.db', '-e', 'DOCKER_HOST=tcp://fixture:8080', '-e', 'PORT=4999', image]);
+    '-e', 'ENABLE_AUTH=true', `-e`, `SETUP_TOKEN=${setupToken}`, '-e', 'DATABASE_PATH=/data/peer.db', '-e', 'DOCKER_HOST=tcp://fixture:8080', '-e', 'PORT=4999', image]);
   const setup = "const fs=require('fs');const credentials=JSON.parse(fs.readFileSync(0,'utf8'));(async()=>{const until=Date.now()+60000;let ready=false;while(Date.now()<until){try{const response=await fetch('http://localhost:4999/api/health',{signal:AbortSignal.timeout(1000)});if(response.ok){ready=true;break;}}catch{}await new Promise(resolve=>setTimeout(resolve,300));}if(!ready)throw new Error('readiness');const response=await fetch('http://localhost:4999/api/auth/setup',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(credentials)});if(!response.ok)throw new Error('setup');const cookie=response.headers.get('set-cookie').split(';')[0];const key=await fetch('http://localhost:4999/api/settings/servers/local/api-key',{method:'POST',headers:{Cookie:cookie,'Content-Type':'application/json'},body:'{}'});if(!key.ok)throw new Error('key');process.stdout.write(JSON.stringify(await key.json()));})().catch(()=>{process.exitCode=1;});";
-  const generated = JSON.parse(docker(['exec', '-i', authenticatedPeer, 'node', '-e', setup], 90000, JSON.stringify(credentials)));
+  const generated = JSON.parse(docker(['exec', '-i', authenticatedPeer, 'node', '-e', setup], 90000, JSON.stringify({ ...credentials, setupToken })));
   assert(typeof generated.apiKey === 'string');
   assert.equal((await request('/api/servers', { method: 'POST', body: { id: 'auth-peer', label: 'Authenticated Peer', type: 'peer', url: 'http://auth-peer:4999', apiKey: generated.apiKey } })).status, 201);
   const base = `/api/containers/${'c'.repeat(64)}/details?server_id=auth-peer`;
@@ -369,8 +372,10 @@ try {
   stopApp(); await startApp(image, true, false, '/data/fresh.db');
   assert.equal((await request('/api/auth/status', { cookie: false })).body.setupRequired, true);
   assert.equal((await request('/api/settings', { cookie: false })).status, 401);
+  assert.equal((await request('/api/auth/setup', { method: 'POST', cookie: false, body: credentials })).status, 403);
+  assert.equal((await request('/api/auth/setup', { method: 'POST', cookie: false, body: { ...credentials, setupToken: 'wrong-token' } })).status, 403);
   await login(true);
-  assert.equal((await request('/api/auth/setup', { method: 'POST', cookie: false, body: credentials })).status, 400);
+  assert.equal((await request('/api/auth/setup', { method: 'POST', cookie: false, body: { ...credentials, setupToken } })).status, 400);
   docker(['restart', app]); await waitReady(); await login();
   assert.equal((await request('/api/auth/status')).body.setupRequired, false); record('fresh-install-setup-once-and-restart');
 } catch (error) {
