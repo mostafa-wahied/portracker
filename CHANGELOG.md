@@ -4,6 +4,26 @@ All notable changes to portracker will be documented in this file.
 
 ## [Unreleased]
 
+## [1.3.19] - 2026-12-08
+
+### Security
+
+<!-- whatsnew:title=First-time setup token for new installs -->
+<!-- whatsnew:description=New auth-enabled installs require a setup token from startup logs or SETUP_TOKEN to create the first admin. -->
+- **[First-Time Setup Token]**: Require a one-time setup token (`SETUP_TOKEN` or a generated 128-bit random token printed in startup logs) for initial admin creation via `POST /api/auth/setup` when `ENABLE_AUTH=true`. Serialize admin creation inside an atomic SQLite `IMMEDIATE` transaction and rate-limit repeated `SETUP_TOKEN` attempts (breaking change for automated initial setup requests without `setupToken`; existing instances with an admin account are unaffected).
+
+<!-- whatsnew:title=TrueNAS TLS verification options -->
+<!-- whatsnew:description=Set TRUENAS_CERT_SHA256 or TRUENAS_CA_FILE to verify TrueNAS connections; unconfigured self-signed setups keep working and log a reminder. -->
+- **[TrueNAS TLS Verification]**: Support opt-in certificate verification for TrueNAS WebSocket connections via `TRUENAS_CERT_SHA256` (leaf certificate fingerprint pinning) and `TRUENAS_CA_FILE` (PEM CA bundle with hostname validation), enforcing both when both are set and rejecting mismatched certificates before sending `TRUENAS_API_KEY`. When neither variable is configured, existing self-signed behavior remains compatible and logs the observed SHA-256 fingerprint once (#150 by @ofri-peretz).
+
+<!-- whatsnew:hide -->
+- **[Dependencies]**: Update `ws` to 8.23.1, `react-router` and `react-router-dom` to 7.18.7, `cross-spawn` to 7.1.2, and Tailwind CSS 4.3.5 packages in lockfiles (removing `tar` from frontend dev dependencies) to address published security advisories.
+
+### Fixed
+
+<!-- whatsnew:hide -->
+- **[TrueNAS App Port Metadata]**: Preserve bare numeric container target ports in TrueNAS application metadata instead of copying the host port when parsing non-prefixed targets.
+
 ## [1.3.18] - 2026-11-15
 
 ### Security

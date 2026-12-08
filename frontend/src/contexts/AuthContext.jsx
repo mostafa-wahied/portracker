@@ -130,18 +130,25 @@ export function AuthProvider({ children }) {
     }
   }, []);
 
-  const setup = useCallback(async (username, password) => {
+  const setup = useCallback(async (username, password, setupToken) => {
     try {
       const response = await fetch('/api/auth/setup', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         credentials: 'include',
-        body: JSON.stringify({ username: username.trim(), password })
+        body: JSON.stringify({
+          username: username.trim(),
+          password,
+          setupToken: typeof setupToken === 'string' ? setupToken.trim() : setupToken,
+        })
       });
 
       const data = await response.json();
 
       if (!response.ok) {
+        if (response.status === 400 && data.error === 'Setup already completed') {
+          await checkAuthStatus();
+        }
         return { success: false, error: data.error || 'Setup failed' };
       }
 

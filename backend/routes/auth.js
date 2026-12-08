@@ -12,6 +12,14 @@ const db = require('../db');
 const { Logger } = require('../lib/logger');
 const { isAuthEnabled, requireAuth } = require('../middleware/auth');
 const recoveryManager = require('../lib/recovery-manager');
+const {
+  ensureSetupToken,
+  validateSetupToken,
+  invalidateSetupToken,
+  shouldRateLimitSetup,
+  isSetupRateLimited,
+  recordFailedSetupAttempt,
+} = require('../lib/setup-token');
 
 const router = express.Router();
 const logger = new Logger('AuthRoutes', { debug: process.env.DEBUG === 'true' });
@@ -40,11 +48,15 @@ router.get('/status', (req, res) => {
 
     const setupRequired = userCount.count === 0;
     const authenticated = !!(req.session && req.session.userId);
+    if (setupRequired) {
+      ensureSetupToken({ db, logger });
+    }
 
     res.json({
       authEnabled: true,
       authenticated,
       setupRequired,
+      setupTokenRequired: setupRequired,
       username: authenticated ? req.session.username : null
     });
   } catch (error) {
@@ -59,13 +71,26 @@ router.post('/setup', async (req, res) => {
       return res.status(400).json({ error: 'Authentication is not enabled' });
     }
 
-    const { username, password } = req.body;
+    const clientIp = req.ip || req.socket?.remoteAddress;
+    if (shouldRateLimitSetup()) {
+      const limitResult = isSetupRateLimited(clientIp);
+      if (!limitResult.allowed) {
+        res.set('Retry-After', String(limitResult.retryAfter));
+        return res.status(429).json({
+          error: `Too many setup attempts; retry in ${limitResult.retryAfter} seconds`,
+          retryAfter: limitResult.retryAfter,
+        });
+      }
+    }
+
+    const { username, password, setupToken } = req.body || {};
 
     if (!username || !password) {
       return res.status(400).json({ error: 'Username and password are required' });
     }
 
-    if (typeof username !== 'string' || username.trim().length < 3) {
+    const trimmedUsername = typeof username === 'string' ? username.trim() : '';
+    if (trimmedUsername.length < 3) {
       return res.status(400).json({ error: 'Username must be at least 3 characters' });
     }
 
@@ -85,13 +110,47 @@ router.post('/setup', async (req, res) => {
       return res.status(400).json({ error: 'Setup already completed' });
     }
 
+    try {
+      ensureSetupToken({ db, logger });
+    } catch (tokenError) {
+      logger.error('Invalid setup token configuration:', tokenError.message);
+      return res.status(500).json({ error: 'Setup configuration error' });
+    }
+
+    if (!validateSetupToken(setupToken)) {
+      if (shouldRateLimitSetup()) {
+        recordFailedSetupAttempt(clientIp);
+      }
+      return res.status(403).json({ error: 'Invalid or missing setup token' });
+    }
+
     const passwordHash = await bcrypt.hash(password, 10);
     const userId = crypto.randomUUID();
     const now = Date.now();
 
-    db.prepare(
-      'INSERT INTO users (id, username, password_hash, created_at, last_login) VALUES (?, ?, ?, ?, ?)'
-    ).run(userId, username.trim(), passwordHash, now, now);
+    const createAdmin = db.transaction(() => {
+      const current = db.prepare('SELECT COUNT(*) as count FROM users').get();
+      if (current.count > 0) {
+        return { status: 400, error: 'Setup already completed' };
+      }
+      if (!validateSetupToken(setupToken)) {
+        return { status: 403, error: 'Invalid or missing setup token' };
+      }
+      db.prepare(
+        'INSERT INTO users (id, username, password_hash, created_at, last_login) VALUES (?, ?, ?, ?, ?)'
+      ).run(userId, trimmedUsername, passwordHash, now, now);
+      return { ok: true };
+    });
+
+    const result = createAdmin.immediate();
+    if (!result.ok) {
+      if (result.status === 403 && shouldRateLimitSetup()) {
+        recordFailedSetupAttempt(clientIp);
+      }
+      return res.status(result.status).json({ error: result.error });
+    }
+
+    invalidateSetupToken();
 
     req.session.regenerate((err) => {
       if (err) {
@@ -100,7 +159,7 @@ router.post('/setup', async (req, res) => {
       }
 
       req.session.userId = userId;
-      req.session.username = username.trim();
+      req.session.username = trimmedUsername;
 
       req.session.save((saveErr) => {
         if (saveErr) {
@@ -108,12 +167,12 @@ router.post('/setup', async (req, res) => {
           return res.status(500).json({ error: 'Setup failed' });
         }
 
-        logger.info(`Initial admin user created: ${username.trim()}`);
+        logger.info(`Initial admin user created: ${trimmedUsername}`);
 
         res.json({
           success: true,
           message: 'Setup completed successfully',
-          username: username.trim()
+          username: trimmedUsername
         });
       });
     });

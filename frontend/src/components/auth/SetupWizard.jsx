@@ -11,6 +11,7 @@ export function SetupWizard() {
   const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
+  const [setupToken, setSetupToken] = useState('');
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
 
@@ -33,9 +34,14 @@ export function SetupWizard() {
       return;
     }
 
+    if (!setupToken.trim()) {
+      setError('Setup token is required');
+      return;
+    }
+
     setLoading(true);
 
-    const result = await setup(username.trim(), password);
+    const result = await setup(username.trim(), password, setupToken.trim());
 
     if (!result.success) {
       setError(result.error);
@@ -157,9 +163,28 @@ export function SetupWizard() {
               </div>
             )}
 
+            <div className="space-y-2">
+              <Label htmlFor="setupToken" className="text-slate-700 dark:text-slate-300">Setup Token</Label>
+              <Input
+                id="setupToken"
+                type="text"
+                value={setupToken}
+                onChange={(e) => setSetupToken(e.target.value)}
+                placeholder="Paste setup token from container logs or SETUP_TOKEN"
+                required
+                autoComplete="one-time-code"
+                spellCheck={false}
+                disabled={loading}
+                className="h-10 font-mono text-sm"
+              />
+              <p className="text-xs text-slate-500 dark:text-slate-400">
+                Find this token in your container logs or SETUP_TOKEN environment variable. Restarting before setup completes generates a new token if unset.
+              </p>
+            </div>
+
             <Button
               type="submit"
-              disabled={loading || username.length < 3 || password.length < 8 || password !== confirmPassword}
+              disabled={loading || username.length < 3 || password.length < 8 || password !== confirmPassword || !setupToken.trim()}
               className="w-full h-10 bg-indigo-600 hover:bg-indigo-700 text-white"
             >
               {loading ? 'Creating Account...' : 'Create Admin Account'}
