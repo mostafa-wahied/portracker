@@ -9,6 +9,7 @@ import {
 } from '../whats-new';
 import whatsNewConfig from '../whats-new-config';
 import Logger from '../logger';
+import { apiFetch } from '../api-fetch';
 
 const logger = new Logger('useWhatsNew');
 
@@ -52,7 +53,7 @@ export function useWhatsNew() {
   useEffect(() => {
     const initializeWhatsNew = async () => {
       try {
-        const versionResponse = await fetch('/api/version');
+        const versionResponse = await apiFetch('/api/version');
         if (!versionResponse.ok) return;
         
         const versionData = await versionResponse.json();
@@ -60,7 +61,7 @@ export function useWhatsNew() {
         
         setCurrentVersion(versionData.version);
         
-        const changelogResponse = await fetch('/api/changelog');
+        const changelogResponse = await apiFetch('/api/changelog');
         if (!changelogResponse.ok) return;
         
         const changelogData = await changelogResponse.json();

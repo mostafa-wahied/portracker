@@ -8,6 +8,7 @@ import {
 } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
 import { Copy, Check, RefreshCw, Loader2, Key, AlertTriangle } from "lucide-react";
+import { apiFetch } from "@/lib/api-fetch";
 import {
   Tooltip,
   TooltipContent,
@@ -47,7 +48,7 @@ export function ApiKeyModal({ isOpen, onClose }) {
     try {
       setLoading(true);
       setError(null);
-      const response = await fetch("/api/settings/servers/local/api-key", {
+      const response = await apiFetch("/api/settings/servers/local/api-key", {
         credentials: "include",
       });
       if (response.ok) {
@@ -67,7 +68,7 @@ export function ApiKeyModal({ isOpen, onClose }) {
     try {
       setLoading(true);
       setError(null);
-      const response = await fetch("/api/settings/servers/local/api-key", {
+      const response = await apiFetch("/api/settings/servers/local/api-key", {
         method: "POST",
         credentials: "include",
       });

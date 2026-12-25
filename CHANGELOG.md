@@ -4,6 +4,30 @@ All notable changes to portracker will be documented in this file.
 
 ## [Unreleased]
 
+## [1.3.20] - 2026-12-24
+
+### Security
+
+<!-- whatsnew:title=Local scoping for peer API keys -->
+<!-- whatsnew:description=Instance API keys now stay restricted to that instance and cannot list or query other configured peers. -->
+- **[Peer API Key Scoping]**: Enforce `local`-only scoping for `X-API-Key` requests across `/api/all-ports`, `/api/servers/:id/scan`, `/api/servers/:id/generate-port`, `/api/containers/:id/details`, and `/api/ping` so an instance API key cannot list peers or proxy requests through stored outbound peer credentials. Signed-in user sessions continue to manage and query peers normally.
+
+<!-- whatsnew:hide -->
+- **[Dependencies]**: Update `protobufjs` to 7.6.6 in `backend/package-lock.json` to address published security advisories.
+
+### Fixed
+
+<!-- whatsnew:title=Credentialed URL compatibility -->
+<!-- whatsnew:description=Opening portracker through a URL with embedded login credentials no longer breaks dashboard requests. -->
+- **[Frontend Fetch URL Resolution]**: Centralize frontend API requests through a credential-safe helper so Chromium does not reject relative `/api/...` calls when the page URL contains embedded basic-auth credentials (#149).
+
+<!-- whatsnew:title=Persistent login sessions -->
+<!-- whatsnew:description=Login sessions now stay signed in across container restarts when SESSION_SECRET is set. -->
+- **[SQLite Session Store]**: Store `express-session` sessions in the existing SQLite database (`sessions` table) with automatic expired-row pruning and throttled `touch` updates (at most once per 60 seconds), removing the startup `MemoryStore` production warning. Changing the password, signing in with a recovery key, or booting with `RECOVERY_MODE=true` invalidates other active sessions, and the global error handler omits raw internal error details (#152).
+
+<!-- whatsnew:hide -->
+- **[ProcParser Non-Root Diagnostics]**: Detect non-root UID execution without effective `CAP_SYS_PTRACE` and log once per instance with an actionable warning noting that Docker `cap_add` does not grant effective capabilities when `user:` is set, that portracker does not drop privileges via `PUID`/`PGID`, and to remove `user:` in Compose or apply `setcap cap_sys_ptrace+ep` in a custom image (#153).
+
 ## [1.3.19] - 2026-12-08
 
 ### Security

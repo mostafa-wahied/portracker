@@ -6,7 +6,7 @@ const { once } = require("node:events");
 const express = require("express");
 jestObject.mock("./api-key-manager", () => ({ validateAnyApiKey: async key => ({ valid: key === "synthetic-peer-key", serverId: "local" }) }));
 const { redactDiagnosticData, sanitizeDiagnosticResponses } = require("./diagnostic-data");
-const { requireDiagnosticSession, requireAuthOrApiKey, isAuthEnabled } = require("../middleware/auth");
+const { requireDiagnosticSession, requireAuthOrApiKey, requireLocalApiKeyScope, isAuthEnabled } = require("../middleware/auth");
 const { buildContainerPortDetails, sanitizeInternalPortRows, sanitizeDockerInspection } = require("./docker/internal-ports");
 const originalAuth = process.env.ENABLE_AUTH;
 afterEach(() => { if (originalAuth === undefined) delete process.env.ENABLE_AUTH; else process.env.ENABLE_AUTH = originalAuth; });
@@ -17,7 +17,7 @@ describe("diagnostic confidentiality", () => {
     const source = fs.readFileSync(path.join(__dirname, "../index.js"), "utf8");
     const route = source.match(/app\.get\("\/api\/containers\/:id\/details",[\s\S]+?\n\}\);/)[0];
     const logger = { warn() {}, error() {}, debug() {}, setDebugEnabled() {} };
-    const common = { requireAuthOrApiKey, requireDiagnosticSession, isAuthEnabled, URL, URLSearchParams, logger, buildContainerPortDetails, sanitizeInternalPortRows, sanitizeDockerInspection };
+    const common = { requireAuthOrApiKey, requireLocalApiKeyScope, requireDiagnosticSession, isAuthEnabled, URL, URLSearchParams, logger, buildContainerPortDetails, sanitizeInternalPortRows, sanitizeDockerInspection };
     const peer = express();
     const origin = express();
     peer.use(sanitizeDiagnosticResponses);

@@ -97,7 +97,7 @@ function handleUpsertError(error, id, logger, res) {
 function upsertHandler({ db, logger }) {
   return (req, res) => {
     const { id, label, url, parentId, type, unreachable, platform_type, apiKey } = req.body;
-    if (!id) {
+    if (typeof id !== "string" || id.trim().length === 0) {
       return res.status(400).json({ error: "Field 'id' is required" });
     }
     if (type === "peer" && !unreachable && (!url || url.trim().length === 0)) {

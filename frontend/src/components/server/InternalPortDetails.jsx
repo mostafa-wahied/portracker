@@ -1,13 +1,7 @@
 import React, { useEffect, useRef, useState, useCallback, startTransition } from "react";
 import { createPortal } from 'react-dom';
-import {
-  DrawerContent,
-  DrawerHeader,
-  DrawerTitle,
-  DrawerDescription,
-  DrawerClose,
-  DrawerOverlay,
-} from "@/components/ui/drawer";
+import { DrawerContent, DrawerHeader, DrawerTitle, DrawerDescription, DrawerClose, DrawerOverlay } from "@/components/ui/drawer";
+import { apiFetch } from "@/lib/api-fetch";
 import { Button } from "@/components/ui/button";
 import { Copy, ChevronDown, ChevronUp, Check, Box, Activity, Globe2, Network, Terminal, Settings2, Tag, HardDrive, Info, Gauge, Cpu, FileJson, Download, RefreshCw, ExternalLink } from "lucide-react";
 import StatsSkeleton from './parts/StatsSkeleton';
@@ -57,7 +51,7 @@ export function InternalPortDetails({ open, onOpenChange, containerId, serverId 
     setError(null);
     setRawState({ loading: false, error: null, data: null });
     const qs = serverId ? `?server_id=${encodeURIComponent(serverId)}` : "";
-    fetch(`/api/containers/${encodeURIComponent(containerId)}/details${qs}`, { signal: controller.signal, priority: 'high' })
+    apiFetch(`/api/containers/${encodeURIComponent(containerId)}/details${qs}`, { signal: controller.signal, priority: 'high' })
       .then((r) => r.ok ? r.json() : Promise.reject(new Error(`HTTP ${r.status}`)))
       .then((json) => {
         startTransition(() => {
@@ -84,7 +78,7 @@ export function InternalPortDetails({ open, onOpenChange, containerId, serverId 
     rawAbortRef.current = controller;
     setRawState(prev => ({ ...prev, loading: true, error: null }));
     const query = new URLSearchParams({ raw: 'true', ...(serverId ? { server_id: serverId } : {}) });
-    fetch(`/api/containers/${encodeURIComponent(containerId)}/details?${query}`, { signal: controller.signal })
+    apiFetch(`/api/containers/${encodeURIComponent(containerId)}/details?${query}`, { signal: controller.signal })
       .then(async response => {
         const body = await response.json();
         if (!response.ok) throw new Error(body.code === 'RAW_DIAGNOSTICS_REQUIRE_REMOTE_LOGIN' ? 'Sign in on the remote server to view raw diagnostics.' : `Raw diagnostics unavailable (HTTP ${response.status}).`);
@@ -123,7 +117,7 @@ export function InternalPortDetails({ open, onOpenChange, containerId, serverId 
     if (serverId) qsParts.push(`server_id=${encodeURIComponent(serverId)}`);
     qsParts.push('stats=true');
     const qs = `?${qsParts.join('&')}`;
-    fetch(`/api/containers/${encodeURIComponent(containerId)}/details${qs}`, { signal: controller.signal })
+    apiFetch(`/api/containers/${encodeURIComponent(containerId)}/details${qs}`, { signal: controller.signal })
       .then(r => r.ok ? r.json() : Promise.reject(new Error(`HTTP ${r.status}`)))
       .then(j => {
         setData(prev => {

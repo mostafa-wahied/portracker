@@ -161,6 +161,34 @@ function isLoggedIn(req) {
   return !!(req.session && req.session.userId);
 }
 
+function isApiKeyRequest(req) {
+  return Boolean(req.apiKeyServerId && !(req.session && req.session.userId));
+}
+
+function requireLocalApiKeyScope(req, res, next) {
+  if (!isApiKeyRequest(req)) {
+    return next();
+  }
+  const queryServerId = req.query?.server_id;
+  const targetServerUrl = req.query?.target_server_url;
+  const validQueryServer = queryServerId === undefined || queryServerId === '' || queryServerId === 'local';
+  const validTargetUrl = targetServerUrl === undefined || targetServerUrl === '';
+  if (req.apiKeyServerId !== 'local' || !validQueryServer || !validTargetUrl) {
+    return res.status(403).json({ error: 'API key access is restricted to the local server' });
+  }
+  return next();
+}
+
+function requireLocalServerParam(req, res, next) {
+  if (!isApiKeyRequest(req)) {
+    return next();
+  }
+  if (req.params?.id !== 'local') {
+    return res.status(403).json({ error: 'API key access is restricted to the local server' });
+  }
+  return next();
+}
+
 module.exports = {
   getConfiguredCorsOrigins,
   requireAllowedOrigin,
@@ -168,6 +196,9 @@ module.exports = {
   requireAuth,
   requireAuthOrApiKey,
   requireDiagnosticSession,
+  isApiKeyRequest,
+  requireLocalApiKeyScope,
+  requireLocalServerParam,
   optionalAuth,
   isLoggedIn,
   isAuthEnabled

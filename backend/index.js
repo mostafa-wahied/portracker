@@ -11,7 +11,8 @@ const DockerAPIClient = require('./lib/docker-api');
 const { createCollector, detectCollector } = require('./collectors');
 const net = require('net');
 const db = require('./db');
-const { getConfiguredCorsOrigins, requireAllowedOrigin, requireAuth, requireAuthOrApiKey, requireDiagnosticSession, checkAuthEnabled, isAuthEnabled } = require('./middleware/auth');
+const { getConfiguredCorsOrigins, requireAllowedOrigin, requireAuth, requireAuthOrApiKey, requireDiagnosticSession, isApiKeyRequest, requireLocalApiKeyScope, requireLocalServerParam, checkAuthEnabled, isAuthEnabled } = require('./middleware/auth');
+const { SqliteSessionStore } = require('./lib/session-store');
 const { sanitizeDiagnosticResponses } = require('./lib/diagnostic-data');
 const authRoutes = require('./routes/auth');
 const settingsRoutes = require('./routes/settings');
@@ -487,11 +488,9 @@ if (!process.env.SESSION_SECRET) {
   logger.warn('No SESSION_SECRET set - using random secret (sessions will not persist across restarts)');
 }
 
+const sessionStore = new SqliteSessionStore({ db, logger });
 app.use(session({
-  secret: sessionSecret,
-  resave: false,
-  saveUninitialized: false,
-  name: 'portracker.sid',
+  secret: sessionSecret, store: sessionStore, resave: false, saveUninitialized: false, name: 'portracker.sid',
   cookie: { secure: false, httpOnly: true, maxAge: 24 * 60 * 60 * 1000, sameSite: 'lax' }
 }));
 
@@ -579,18 +578,16 @@ app.get("/api/ports", requireAuthOrApiKey, async (req, res) => {
   }
 });
 
-app.get("/api/all-ports", requireAuthOrApiKey, async (req, res) => {
+app.get("/api/all-ports", requireAuthOrApiKey, requireLocalApiKeyScope, async (req, res) => {
   const debug = req.query.debug === "true" || process.env.DEBUG === 'true';
   if (Object.prototype.hasOwnProperty.call(req.query, 'debug')) logger.setDebugEnabled(debug);
   
   logger.debug(`GET /api/all-ports called with debug=${debug}`);
   
   try {
-    const servers = db
-      .prepare(
-        "SELECT * FROM servers ORDER BY (position IS NULL) ASC, position ASC, label COLLATE NOCASE ASC"
-      )
-      .all();
+    const servers = isApiKeyRequest(req)
+      ? db.prepare("SELECT * FROM servers WHERE id = 'local'").all()
+      : db.prepare("SELECT * FROM servers ORDER BY (position IS NULL) ASC, position ASC, label COLLATE NOCASE ASC").all();
 
     const results = servers.map((s) => ({
       id: s.id,
@@ -619,9 +616,7 @@ app.get("/api/all-ports", requireAuthOrApiKey, async (req, res) => {
   } catch (error) {
     logger.error("Error in GET /api/all-ports:", error.message);
     logger.debug("Stack trace:", error.stack || "");
-    res
-      .status(500)
-      .json({ error: "Failed to process all ports", details: error.message });
+    res.status(500).json({ error: "Failed to process all ports", details: error.message });
   } finally {
     if (Object.prototype.hasOwnProperty.call(req.query, 'debug')) logger.setDebugEnabled(BASE_DEBUG);
   }
@@ -803,7 +798,7 @@ async function generateUnusedPortFromPortList(portEntries, { bindCheck = false, 
   return generateUnusedPortWithSet(usedPorts, { bindCheck, method });
 }
 
-app.get("/api/servers/:id/scan", requireAuthOrApiKey, async (req, res) => {
+app.get("/api/servers/:id/scan", requireAuthOrApiKey, requireLocalApiKeyScope, requireLocalServerParam, async (req, res) => {
   const serverId = req.params.id;
   const currentDebug = req.query.debug === "true" || process.env.DEBUG === 'true';
   
@@ -984,7 +979,7 @@ app.get("/api/servers/:id/scan", requireAuthOrApiKey, async (req, res) => {
   }
 });
 
-app.post("/api/servers/:id/generate-port", requireAuthOrApiKey, generatePortLimit, async (req, res) => {
+app.post("/api/servers/:id/generate-port", requireAuthOrApiKey, requireLocalApiKeyScope, requireLocalServerParam, generatePortLimit, async (req, res) => {
   const serverId = req.params.id;
   const currentDebug = req.query.debug === "true" || process.env.DEBUG === 'true';
   if (Object.prototype.hasOwnProperty.call(req.query, 'debug')) logger.setDebugEnabled(currentDebug);
@@ -2060,7 +2055,7 @@ app.post("/api/notes/batch", requireAuth, (req, res) => {
   }
 });
 
-app.get("/api/ping", requireAuthOrApiKey, pingRequestLimit, pingTargets.guard(db), async (req, res) => {
+app.get("/api/ping", requireAuthOrApiKey, requireLocalApiKeyScope, pingRequestLimit, pingTargets.guard(db), async (req, res) => {
   const { host_ip, host_port, target_server_url, owner, internal, container_id, source } = req.query;
   const serverId = req.query.server_id;
   const currentDebug = req.query.debug === "true";
@@ -2303,7 +2298,7 @@ app.get('/api/version', (req, res) => {
   }
 });
 
-app.get("/api/containers/:id/details", requireAuthOrApiKey, requireDiagnosticSession, async (req, res) => {
+app.get("/api/containers/:id/details", requireAuthOrApiKey, requireLocalApiKeyScope, requireDiagnosticSession, async (req, res) => {
   const containerId = req.params.id;
   const currentDebug = req.query.debug === 'true';
   const serverId = req.query.server_id;
@@ -2476,7 +2471,7 @@ app.get("*", (req, res, _next) => {
 app.use((err, req, res, next) => {
   logger.fatal("Unhandled error in Express middleware:", err.stack || err.message);
   if (!res.headersSent) {
-    res.status(500).json({ error: "Internal Server Error", details: err.message });
+    res.status(500).json({ error: "Internal Server Error" });
   } else {
     next(err);
   }
@@ -2484,7 +2479,7 @@ app.use((err, req, res, next) => {
 
 logger.info(`About to call app.listen on port ${PORT}`);
 if (isAuthEnabled()) {
-  if (recoveryManager.isRecoveryModeEnabled()) recoveryManager.generateKey();
+  if (recoveryManager.isRecoveryModeEnabled()) { sessionStore.clearAll(); recoveryManager.generateKey(); }
   try {
     initializeSetupToken({ db, logger });
   } catch (setupTokenError) {
@@ -2499,21 +2494,11 @@ autoxposeClient.initialize().catch(err => {
 });
 
 try {
-  app.listen(PORT, "0.0.0.0", () => {
-    logger.info(`Server is now listening on http://0.0.0.0:${PORT}`);
-    logger.info("Full startup message complete.");
-  });
+  app.listen(PORT, "0.0.0.0", () => { logger.info(`Server is now listening on http://0.0.0.0:${PORT}`); logger.info("Full startup message complete."); });
 } catch (listenError) {
-  logger.fatal("app.listen failed to start:", listenError.message);
-  logger.debug("Stack trace:", listenError.stack || "");
-  process.exit(1);
+  logger.fatal("app.listen failed to start:", listenError.message); logger.debug("Stack trace:", listenError.stack || ""); process.exit(1);
 }
-
-process.on("unhandledRejection", (reason, promise) => {
-  logger.fatal("Unhandled Rejection at:", promise, "reason:", reason);
-});
-
-process.on("uncaughtException", (error) => {
-  logger.fatal("Uncaught Exception:", error.stack || error.message);
-  process.exit(1);
-});
+process.on("unhandledRejection", (reason, promise) => { logger.fatal("Unhandled Rejection at:", promise, "reason:", reason); });
+process.on("uncaughtException", (error) => { logger.fatal("Uncaught Exception:", error.stack || error.message); process.exit(1); });
+process.once("SIGTERM", () => { sessionStore.close(); process.exit(0); });
+process.once("SIGINT", () => { sessionStore.close(); process.exit(0); });

@@ -1,7 +1,9 @@
+import { apiFetch } from "../api-fetch";
+
 const API_BASE = "/api/autoxpose";
 
 export async function getAutoxposeStatus() {
-  const res = await fetch(`${API_BASE}/status`, {
+  const res = await apiFetch(`${API_BASE}/status`, {
     credentials: "include",
   });
   if (!res.ok) {
@@ -11,7 +13,7 @@ export async function getAutoxposeStatus() {
 }
 
 export async function connectAutoxpose(url) {
-  const res = await fetch(`${API_BASE}/connect`, {
+  const res = await apiFetch(`${API_BASE}/connect`, {
     method: "POST",
     credentials: "include",
     headers: { "Content-Type": "application/json" },
@@ -25,7 +27,7 @@ export async function connectAutoxpose(url) {
 }
 
 export async function disconnectAutoxpose() {
-  const res = await fetch(`${API_BASE}/disconnect`, {
+  const res = await apiFetch(`${API_BASE}/disconnect`, {
     method: "POST",
     credentials: "include",
     headers: { "Content-Type": "application/json" },
@@ -38,7 +40,7 @@ export async function disconnectAutoxpose() {
 }
 
 export async function setAutoxposeDisplayMode(mode) {
-  const res = await fetch(`${API_BASE}/display-mode`, {
+  const res = await apiFetch(`${API_BASE}/display-mode`, {
     method: "PUT",
     credentials: "include",
     headers: { "Content-Type": "application/json" },
@@ -51,7 +53,7 @@ export async function setAutoxposeDisplayMode(mode) {
 }
 
 export async function setAutoxposeUrlStyle(style) {
-  const res = await fetch(`${API_BASE}/url-style`, {
+  const res = await apiFetch(`${API_BASE}/url-style`, {
     method: "PUT",
     credentials: "include",
     headers: { "Content-Type": "application/json" },
@@ -64,7 +66,7 @@ export async function setAutoxposeUrlStyle(style) {
 }
 
 export async function getAutoxposeServices() {
-  const res = await fetch(`${API_BASE}/services`, {
+  const res = await apiFetch(`${API_BASE}/services`, {
     credentials: "include",
   });
   if (!res.ok) {
@@ -74,7 +76,7 @@ export async function getAutoxposeServices() {
 }
 
 export async function getAutoxposeDomain() {
-  const res = await fetch(`${API_BASE}/domain`, {
+  const res = await apiFetch(`${API_BASE}/domain`, {
     credentials: "include",
   });
   if (!res.ok) {

@@ -232,7 +232,7 @@ Configure `portracker` using environment variables.
 | `TRUENAS_CA_FILE`  | Path to a PEM CA bundle used to verify the TrueNAS TLS certificate and hostname before sending `TRUENAS_API_KEY` (set `TRUENAS_WS_BASE` to the certificate hostname). | _unset_ |
 | `ENABLE_AUTH`      | Set to `true` to enable authentication (v1.2.0+).      | `false`               |
 | `SETUP_TOKEN`      | Optional pre-shared token (minimum 8 characters) required for first-time admin setup (`POST /api/auth/setup`) when `ENABLE_AUTH=true`. When unset or empty, a 128-bit one-time setup token is generated on startup and rotates on restart until setup completes. | _generated_ |
-| `SESSION_SECRET`   | Signing secret for browser-session cookies. Does not preserve sessions across app restarts. | _random_  |
+| `SESSION_SECRET`   | Signing secret for browser-session cookies. Set a stable value to keep SQLite-backed login sessions across restarts; changing it signs everyone out. | _random_  |
 | `CORS_ORIGIN`      | Comma-separated browser origins for a separately hosted frontend or a reverse proxy that rewrites `Host`. Same-origin access needs no setting. | _disabled_ |
 | `CACHE_TIMEOUT_MS` | Duration in milliseconds to cache scan results.        | `60000`               |
 | `DISABLE_CACHE`    | Set to `true` to disable all caching.                  | `false`               |
@@ -285,7 +285,7 @@ portracker includes optional authentication to secure dashboard access:
 1. **Enable Authentication**: Set `ENABLE_AUTH=true` in your environment variables
 2. **First-Time Setup**: Read the one-time setup token from your container logs (or set `SETUP_TOKEN` with at least 8 characters before starting), then complete the setup wizard to create your admin account (restarting before setup completes generates a new token if `SETUP_TOKEN` is unset)
 3. **Login**: Use your admin credentials to access the dashboard
-4. **Session Secret** (optional): Set `SESSION_SECRET` to keep the cookie-signing secret stable. Sessions are held in memory, so you must sign in again after an application restart.
+4. **Session Secret** (optional): Set `SESSION_SECRET` to keep SQLite-backed login sessions signed in across restarts. Changing `SESSION_SECRET`, changing your password, or booting with `RECOVERY_MODE=true` invalidates other active sessions.
 
 **Example with Authentication:**
 

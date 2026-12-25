@@ -159,8 +159,13 @@ async function apiKeyContracts() {
   assert.equal((await request(`/api/containers/${'c'.repeat(64)}/details?raw=true`, { cookie: false, headers: { 'X-API-Key': first } })).status, 403);
   const peerDetails = await request(`/api/containers/${'c'.repeat(64)}/details`, { cookie: false, headers: { 'X-API-Key': first } });
   assert.equal(peerDetails.status, 200); assert(!peerDetails.body.raw);
-  await pingContracts({ cookie: false, headers: { 'X-API-Key': first } });
+  await pingContracts({ cookie: false, headers: { 'X-API-Key': first } }, true);
   assert.equal((await request('/api/servers/local/generate-port', { method: 'POST', cookie: false, headers: { 'X-API-Key': first } })).status, 200);
+  assert.equal((await request('/api/servers/contract-a/generate-port', { method: 'POST', cookie: false, headers: { 'X-API-Key': first } })).status, 403);
+  assert.equal((await request(`/api/containers/${'c'.repeat(64)}/details?server_id=contract-a`, { cookie: false, headers: { 'X-API-Key': first } })).status, 403);
+  const keyAllPorts = await request('/api/all-ports', { cookie: false, headers: { 'X-API-Key': first } });
+  const appLogs = spawnSync('docker', ['logs', app], { encoding: 'utf8', timeout: 30000 });
+  assert.equal(keyAllPorts.status, 200); assert.deepEqual(keyAllPorts.body.map(item => item.id), ['local']); assert.equal(appLogs.status, 0); assert(!(appLogs.stdout + appLogs.stderr).includes('MemoryStore'));
   const keyRequest = key => request('/api/overrides', { cookie: false, headers: { 'X-API-Key': key } });
   assert.equal((await keyRequest(first)).status, 200);
   assert.equal((await keyRequest('invalid-contract-key')).status, 401);
@@ -221,7 +226,10 @@ async function largeInventoryContracts() {
   } finally { mode(false); }
   record('large-peer-inventory-within-bounded-budget');
 }
-async function pingContracts(options = {}) {
+async function pingContracts(options = {}, localKeyOnly = false) {
+  if (localKeyOnly) {
+    assert.equal((await request('/api/servers/contract-a/scan', options)).status, 403); const deniedPing = await request('/api/ping?server_id=contract-a&host_ip=0.0.0.0&host_port=8088', options); assert.equal(deniedPing.status, 403); assert.equal(deniedPing.body?.error, 'API key access is restricted to the local server'); return;
+  }
   assert.equal((await request('/api/servers/contract-a/scan', options)).status, 200);
   const allowed = await request('/api/ping?server_id=contract-a&host_ip=0.0.0.0&host_port=8088', options);
   assert.equal(allowed.status, 200);
@@ -356,7 +364,7 @@ try {
   if (securityBaseline) await verifyUnpatchedSecurityBaseline();
   await seedPreviousRelease(); await startApp(image, true, true); await securityContracts(); await assertPreserved(); record('upgrade-data-and-trust-migration');
   await apiKeyContracts(); await preservationNegativeControl(); await serviceContracts();
-  await discoveryContracts(); await trueNas27Contracts(); docker(['restart', app]); await waitReady(); await login(); await assertPreserved(); assert.equal((await request('/api/autoxpose/status')).body.connected, true); record('restart-persistence');
+  await discoveryContracts(); await trueNas27Contracts(); docker(['restart', app]); await waitReady(); assert.equal((await request('/api/settings')).status, 200); await assertPreserved(); assert.equal((await request('/api/autoxpose/status')).body.connected, true); record('restart-persistence');
   await failureContract();
   await largeInventoryContracts();
   await authenticatedPeerContracts();

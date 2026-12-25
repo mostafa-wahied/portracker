@@ -1,12 +1,6 @@
 import React, { useState, useEffect, useRef } from "react";
-import {
-  Plus,
-  Check,
-  X,
-  BarChart3,
-  Loader2,
-  AlertCircle,
-} from "lucide-react";
+import { Plus, Check, X, BarChart3, Loader2, AlertCircle } from "lucide-react";
+import { apiFetch } from "@/lib/api-fetch";
 import { DndContext, PointerSensor, KeyboardSensor, useSensor, useSensors, closestCenter } from "@dnd-kit/core";
 import { SortableContext, sortableKeyboardCoordinates, verticalListSortingStrategy } from "@dnd-kit/sortable";
 import { Input } from "@/components/ui/input";
@@ -159,7 +153,7 @@ export function Sidebar({
       try {
         const controller = new AbortController();
         const timeoutId = setTimeout(() => controller.abort(), 10000);
-        const response = await fetch("/api/servers/check-url", {
+        const response = await apiFetch("/api/servers/check-url", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({ url: urlForCheck }),

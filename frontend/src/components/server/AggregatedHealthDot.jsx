@@ -8,6 +8,7 @@ import {
 import { useServiceHealth } from "@/hooks/useServiceHealth";
 import { WhyThisStatusPopover } from "./WhyThisStatusPopover";
 import { portHealthStatus, portStatusKey } from "@/lib/port-health";
+import { apiFetch } from "@/lib/api-fetch";
 
 const COLOR_CLASSES = {
   green: "bg-green-500",
@@ -116,7 +117,7 @@ export function AggregatedHealthDot({
         const controller = new AbortController();
         const timeoutId = setTimeout(() => controller.abort(), 8000);
 
-        const res = await fetch(pingApiUrl, { signal: controller.signal });
+        const res = await apiFetch(pingApiUrl, { signal: controller.signal });
         clearTimeout(timeoutId);
 
         if (signal.aborted) return null;

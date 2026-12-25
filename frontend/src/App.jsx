@@ -1,13 +1,7 @@
 import React, { useEffect, useState, useCallback, useMemo, useRef } from "react";
 import { TooltipProvider } from "@/components/ui/tooltip";
-import {
-  Dialog,
-  DialogContent,
-  DialogHeader,
-  DialogFooter,
-  DialogTitle,
-  DialogDescription,
-} from "@/components/ui/dialog";
+import { Dialog, DialogContent, DialogHeader, DialogFooter, DialogTitle, DialogDescription } from "@/components/ui/dialog";
+import { apiFetch } from "@/lib/api-fetch";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import { AppHeader } from "./components/layout/AppHeader";
@@ -467,7 +461,7 @@ export default function App() {
     }));
 
     try {
-      const response = await fetch(`/api/servers/${encodeURIComponent(serverId)}/generate-port`, {
+      const response = await apiFetch(`/api/servers/${encodeURIComponent(serverId)}/generate-port`, {
         method: "POST",
       });
 
@@ -673,7 +667,7 @@ export default function App() {
     const scanQueryString = scanParams.toString();
 
     try {
-      const serversResponse = await fetch("/api/servers");
+      const serversResponse = await apiFetch("/api/servers");
       if (!serversResponse.ok) {
         throw new Error(`Failed to fetch servers: ${serversResponse.status}`);
       }
@@ -684,7 +678,7 @@ export default function App() {
           if (server.id === "local") {
             try {
               const scanUrl = `/api/servers/${server.id}/scan${scanQueryString ? `?${scanQueryString}` : ''}`;
-              const scanResponse = await fetch(scanUrl);
+              const scanResponse = await apiFetch(scanUrl);
               if (scanResponse.ok) {
                 const scanData = await scanResponse.json();
                 const transformedPorts = await transformCollectorData(
@@ -745,7 +739,7 @@ export default function App() {
           if (server.type === "peer" && server.url) {
             try {
               const scanUrl = `/api/servers/${server.id}/scan${scanQueryString ? `?${scanQueryString}` : ''}`;
-              const scanResponse = await fetch(scanUrl);
+              const scanResponse = await apiFetch(scanUrl);
               if (scanResponse.ok) {
                 const scanData = await scanResponse.json();
                 const transformedPorts = await transformCollectorData(
@@ -827,7 +821,7 @@ export default function App() {
         logger.warn(
           "Primary fetch failed, attempting complete fallback to legacy API"
         );
-        const fallbackResponse = await fetch("/api/all-ports");
+        const fallbackResponse = await apiFetch("/api/all-ports");
         if (fallbackResponse.ok) {
           const legacyData = await fallbackResponse.json();
           setGroups(legacyData);
@@ -861,7 +855,7 @@ export default function App() {
   }, [fetchAll, auth.loading, auth.authEnabled, auth.authenticated]);
 
   useEffect(() => {
-    fetch("/api/config")
+    apiFetch("/api/config")
       .then(res => res.ok ? res.json() : null)
       .then(data => { if (data?.hostOverride) setHostOverride(data.hostOverride); })
       .catch(() => {});
@@ -1004,7 +998,7 @@ export default function App() {
         }
       }
 
-      fetch(targetUrl, {
+      apiFetch(targetUrl, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
@@ -1402,7 +1396,7 @@ export default function App() {
             }
           }
 
-          const promise = fetch(targetUrl, {
+          const promise = apiFetch(targetUrl, {
             method: "POST",
             headers: { "Content-Type": "application/json" },
             body: JSON.stringify({
@@ -1510,7 +1504,7 @@ export default function App() {
   }, [groups, clearSelection]);
 
   const fetchServers = useCallback(() => {
-    fetch("/api/servers")
+    apiFetch("/api/servers")
       .then((r) => r.json())
       .then(setServers)
       .catch(logger.error);
@@ -1550,7 +1544,7 @@ export default function App() {
             serverPayload.apiKey = serverData.apiKey;
           }
           
-          const response = await fetch("/api/servers", {
+          const response = await apiFetch("/api/servers", {
             method: "POST",
             headers: { "Content-Type": "application/json" },
             body: JSON.stringify(serverPayload),
@@ -1582,7 +1576,7 @@ export default function App() {
         setGroups((currentGroups) => [...currentGroups, placeholderServer]);
 
         try {
-          const response = await fetch("/api/servers", {
+          const response = await apiFetch("/api/servers", {
             method: "POST",
             headers: { "Content-Type": "application/json" },
             body: JSON.stringify({
@@ -1602,7 +1596,7 @@ export default function App() {
             throw new Error(errorData.error || "Validation failed");
           }
 
-          const scanResponse = await fetch(
+          const scanResponse = await apiFetch(
             `/api/servers/${serverData.id}/scan`
           );
           if (scanResponse.ok) {
@@ -1676,7 +1670,7 @@ export default function App() {
       }
 
       try {
-        const response = await fetch(`/api/servers/${id}`, {
+        const response = await apiFetch(`/api/servers/${id}`, {
           method: "DELETE",
         });
 
@@ -1734,7 +1728,7 @@ export default function App() {
   const handleLogoHealthCheck = useCallback(async () => {
     const started = performance.now();
     try {
-      const response = await fetch("/api/health");
+      const response = await apiFetch("/api/health");
       const latency = Math.round(performance.now() - started);
       if (!response.ok) {
         throw new Error(`HTTP ${response.status}`);
