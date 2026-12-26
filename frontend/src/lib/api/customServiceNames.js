@@ -2,6 +2,7 @@
  * API client for custom service name operations
  * Handles CRUD operations for renaming service names with database persistence
  */
+import { apiFetch } from "../api-fetch";
 
 /**
  * Saves a custom service name for a specific port
@@ -16,6 +17,7 @@
  * @param {boolean} internal - Whether this is an internal port
  * @returns {Promise<Object>} Response from the API
  */
+
 export async function saveCustomServiceName(serverId, hostIp, hostPort, protocol, customName, originalName, serverUrl = null, containerId = null, internal = false) {
   let targetUrl = "/api/custom-service-names";
   let requestServerId = serverId;
@@ -39,7 +41,7 @@ export async function saveCustomServiceName(serverId, hostIp, hostPort, protocol
     body.container_id = containerId;
   }
 
-  const response = await fetch(targetUrl, {
+  const response = await apiFetch(targetUrl, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(body),
@@ -85,7 +87,7 @@ export async function deleteCustomServiceName(serverId, hostIp, hostPort, protoc
     body.container_id = containerId;
   }
 
-  const response = await fetch(targetUrl, {
+  const response = await apiFetch(targetUrl, {
     method: "DELETE",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(body),
@@ -116,7 +118,7 @@ export async function getCustomServiceNames(serverId, serverUrl = null) {
     targetUrl = `${serverUrl.replace(/\/+$/, "")}/api/custom-service-names?server_id=local`;
   }
 
-  const response = await fetch(targetUrl);
+  const response = await apiFetch(targetUrl);
 
   if (!response.ok) {
     const errorData = await response.json().catch(() => ({ error: "Request failed" }));
@@ -142,7 +144,7 @@ export async function batchCustomServiceNames(serverId, operations, serverUrl = 
     requestServerId = "local";
   }
 
-  const response = await fetch(targetUrl, {
+  const response = await apiFetch(targetUrl, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({

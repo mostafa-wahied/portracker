@@ -1,5 +1,6 @@
 import React, { createContext, useContext, useState, useEffect, useCallback } from 'react';
 import Logger from '../lib/logger';
+import { apiFetch } from '../lib/api-fetch';
 
 const logger = new Logger('AuthContext');
 
@@ -25,7 +26,7 @@ export function AuthProvider({ children }) {
 
   const checkAuthStatus = useCallback(async () => {
     try {
-      const response = await fetch('/api/auth/status', {
+      const response = await apiFetch('/api/auth/status', {
         credentials: 'include'
       });
 
@@ -72,7 +73,7 @@ export function AuthProvider({ children }) {
 
   const login = useCallback(async (username, password) => {
     try {
-      const response = await fetch('/api/auth/login', {
+      const response = await apiFetch('/api/auth/login', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         credentials: 'include',
@@ -107,7 +108,7 @@ export function AuthProvider({ children }) {
 
   const logout = useCallback(async () => {
     try {
-      const response = await fetch('/api/auth/logout', {
+      const response = await apiFetch('/api/auth/logout', {
         method: 'POST',
         credentials: 'include'
       });
@@ -132,7 +133,7 @@ export function AuthProvider({ children }) {
 
   const setup = useCallback(async (username, password, setupToken) => {
     try {
-      const response = await fetch('/api/auth/setup', {
+      const response = await apiFetch('/api/auth/setup', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         credentials: 'include',
@@ -164,7 +165,7 @@ export function AuthProvider({ children }) {
 
   const changePassword = useCallback(async (currentPassword, newPassword) => {
     try {
-      const response = await fetch('/api/auth/change-password', {
+      const response = await apiFetch('/api/auth/change-password', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         credentials: 'include',

@@ -1,5 +1,6 @@
 import { useCallback } from "react";
 import Logger from "@/lib/logger";
+import { apiFetch } from "@/lib/api-fetch";
 
 const logger = new Logger("useReorderServers");
 
@@ -18,7 +19,7 @@ export function useReorderServers({ servers, groups, setServers, setGroups }) {
       setServers((cur) => reorder(cur));
       setGroups((cur) => reorder(cur));
       try {
-        const r = await fetch("/api/servers/order", {
+        const r = await apiFetch("/api/servers/order", {
           method: "PUT",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({ items }),

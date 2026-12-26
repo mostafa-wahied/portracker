@@ -7,6 +7,7 @@ import {
 } from "@/components/ui/tooltip";
 import { useServiceHealth } from "@/hooks/useServiceHealth";
 import { portHealthStatus } from "@/lib/port-health";
+import { apiFetch } from "@/lib/api-fetch";
 
 const FEAT_COLOR_CLASSES = {
   green: "bg-green-500",
@@ -76,7 +77,7 @@ export function PortStatusIndicator({
       pingApiUrl += `&target_server_url=${encodeURIComponent(serverUrl)}`;
     }
 
-    fetch(pingApiUrl, { signal: controller.signal })
+    apiFetch(pingApiUrl, { signal: controller.signal })
       .then((res) =>
         res.ok ? res.json() : Promise.reject(`API ping failed: ${res.status}`)
       )

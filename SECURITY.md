@@ -70,6 +70,20 @@ external backups or storage snapshots. Protect or retire them and rotate credent
 exposure is suspected. Rolling back to a version without encrypted-key support requires a
 compatible, protected backup and explicit recovery planning.
 
+## Peer API Key Scoping And Sessions
+
+With `ENABLE_AUTH=true`, inbound `X-API-Key` requests stay restricted to that instance's
+`local` server data. An instance API key cannot list configured peers via `/api/all-ports`
+or proxy requests through stored outbound peer credentials on `/api/servers/:id/scan`,
+`/api/servers/:id/generate-port`, `/api/containers/:id/details`, or `/api/ping`. Signed-in
+browser sessions keep full peer access. With `ENABLE_AUTH=false`, reachable clients remain
+trusted administrators with no API-key scoping.
+
+Browser sessions are stored in the SQLite `sessions` table and persist across restarts when
+`SESSION_SECRET` is configured. Changing `SESSION_SECRET`, changing the admin password,
+signing in with a recovery key, or starting with `RECOVERY_MODE=true` invalidates other
+active sessions.
+
 ## Service Health Overrides
 
 With authentication enabled, changing or clearing saved service-role overrides requires a

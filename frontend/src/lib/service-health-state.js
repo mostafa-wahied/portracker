@@ -1,3 +1,5 @@
+import { apiFetch } from './api-fetch.js';
+
 const CORE_ROLES = new Set(['core_runtime', 'core_access']);
 const OVERRIDE_LABELS = {
   core_runtime: 'main service',
@@ -88,7 +90,7 @@ export function expireStaleHealth(state, now, maxAgeMs) {
   return { ...state, enabled: false, services: [], stale: true, loading: false };
 }
 
-export function createHealthPoller({ refreshMs = 15000, onState, request = fetch }) {
+export function createHealthPoller({ refreshMs = 15000, onState, request = apiFetch }) {
   const interval = Number.isFinite(refreshMs) && refreshMs > 0 ? refreshMs : 15000;
   const maxAgeMs = interval * 4;
   let state = { enabled: false, services: [], updatedAt: null, loading: true, stale: false };

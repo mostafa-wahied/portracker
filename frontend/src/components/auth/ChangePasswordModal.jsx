@@ -10,6 +10,7 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { AlertCircle } from 'lucide-react';
+import { apiFetch } from '@/lib/api-fetch';
 
 export function ChangePasswordModal({ open, onClose, requirePasswordChange = false }) {
   const [currentPassword, setCurrentPassword] = useState('');
@@ -39,7 +40,7 @@ export function ChangePasswordModal({ open, onClose, requirePasswordChange = fal
         ? { newPassword }
         : { currentPassword, newPassword };
 
-      const response = await fetch('/api/auth/change-password', {
+      const response = await apiFetch('/api/auth/change-password', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         credentials: 'include',

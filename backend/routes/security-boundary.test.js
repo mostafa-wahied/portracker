@@ -16,9 +16,12 @@ const originalAuth = process.env.ENABLE_AUTH;
 const originalCorsOrigin = process.env.CORS_ORIGIN;
 const originalPortLimit = process.env.MAX_INTERNAL_PORTS_PER_CONTAINER;
 jestObject.mock("../lib/api-key-manager", () => ({
-  validateAnyApiKey: async key => ({ valid: key === "synthetic-peer-key", serverId: "fixture" }),
+  validateAnyApiKey: async key => {
+    if (key === "synthetic-local-key") return { valid: true, serverId: "local" };
+    return { valid: key === "synthetic-peer-key", serverId: "fixture" };
+  },
 }));
-const { requireAllowedOrigin, requireAuth, requireAuthOrApiKey } = require("../middleware/auth");
+const { requireAllowedOrigin, requireAuth, requireAuthOrApiKey, requireLocalApiKeyScope, requireLocalServerParam } = require("../middleware/auth");
 const expressRequire = createRequire(require.resolve("express"));
 const qs = expressRequire("qs");
 const { sanitizeDockerInspection } = require("../lib/docker/internal-ports");
@@ -150,7 +153,8 @@ describe("port generation authentication", () => {
   test.each([
     ["anonymous", "true", false, null, 401],
     ["invalid key", "true", false, "invalid-fixture-key", 401],
-    ["peer key", "true", false, "synthetic-peer-key", 200],
+    ["peer key", "true", false, "synthetic-peer-key", 403],
+    ["local key to peer", "true", false, "synthetic-local-key", 403],
     ["session", "true", true, null, 200],
     ["auth disabled", "false", false, null, 200],
     ["auth unset", undefined, false, null, 200],
@@ -167,7 +171,7 @@ describe("port generation authentication", () => {
       next();
     });
     vm.runInNewContext(route, {
-      app, requireAuthOrApiKey, process, URL, AbortController, setTimeout, clearTimeout,
+      app, requireAuthOrApiKey, requireLocalApiKeyScope, requireLocalServerParam, process, URL, AbortController, setTimeout, clearTimeout,
       generatePortLimit: (_request, _response, next) => next(),
       BASE_DEBUG: false,
       logger: { setDebugEnabled() {}, warn() {}, error() {}, debug() {} },

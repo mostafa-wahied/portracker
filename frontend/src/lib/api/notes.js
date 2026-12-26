@@ -2,6 +2,7 @@
  * API client for notes operations
  * Handles CRUD operations for port notes with database persistence
  */
+import { apiFetch } from "../api-fetch";
 
 /**
  * Saves a note for a specific port
@@ -15,6 +16,7 @@
  * @param {boolean} internal - Whether this is an internal port
  * @returns {Promise<Object>} Response from the API
  */
+
 export async function saveNote(serverId, hostIp, hostPort, protocol, note, serverUrl = null, containerId = null, internal = false) {
   let targetUrl = "/api/notes";
   let requestServerId = serverId;
@@ -37,7 +39,7 @@ export async function saveNote(serverId, hostIp, hostPort, protocol, note, serve
     body.container_id = containerId;
   }
 
-  const response = await fetch(targetUrl, {
+  const response = await apiFetch(targetUrl, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(body),
@@ -67,7 +69,7 @@ export async function batchNotes(serverId, operations, serverUrl = null) {
     requestServerId = "local";
   }
 
-  const response = await fetch(targetUrl, {
+  const response = await apiFetch(targetUrl, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({

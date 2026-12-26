@@ -356,6 +356,7 @@ module.exports = [
     rules: {
       ...js.configs.recommended.rules,
   'no-console': 'error',
+  'no-restricted-globals': ['error', { name: 'fetch', message: 'Use apiFetch from lib/api-fetch instead of raw fetch.' }],
   'no-unused-vars': ['warn', { args: 'after-used', argsIgnorePattern: '^_', varsIgnorePattern: '^(React|_)', caughtErrors: 'none' }],
   'no-useless-escape': 'warn',
   'no-empty': ['warn', { allowEmptyCatch: true }],
@@ -365,6 +366,13 @@ module.exports = [
   'logs/logger-requires-metadata': 'off',
   'logs/error-object-in-logger-error': 'off',
   'logs/no-raw-req-res-body-logging': 'off',
+    },
+  },
+
+  {
+    files: ['frontend/src/lib/api-fetch.js', 'frontend/**/*.test.{js,jsx,mjs}'],
+    rules: {
+      'no-restricted-globals': 'off',
     },
   },
 

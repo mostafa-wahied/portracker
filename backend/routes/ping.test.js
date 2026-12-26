@@ -7,6 +7,7 @@ const { EventEmitter } = require("node:events");
 const express = require("express");
 const { describe, test, expect, jest: jestObject } = require("@jest/globals");
 const { PingTargets, normalizeHost, probeFetch } = require("../lib/ping-policy");
+const { requireLocalApiKeyScope } = require("../middleware/auth");
 
 describe("ping destination boundary", () => {
   test("rejects an undiscovered destination before probing", async () => {
@@ -17,6 +18,7 @@ describe("ping destination boundary", () => {
     const context = {
       app,
       requireAuthOrApiKey: (_request, _response, next) => next(),
+      requireLocalApiKeyScope,
       pingRequestLimit: (_request, _response, next) => next(),
       testProtocol: probe,
       detectServiceType: () => ({ type: "web", name: "fixture" }),
@@ -34,6 +36,43 @@ describe("ping destination boundary", () => {
         headers: { Connection: "close" },
       });
       expect(response.status).toBe(403);
+      expect(probe).not.toHaveBeenCalled();
+    } finally {
+      server.closeAllConnections();
+      await new Promise(resolve => server.close(resolve));
+    }
+  });
+
+  test("blocks a local API key from pinging a discovered peer before pingTargets.guard", async () => {
+    const source = fs.readFileSync(path.join(__dirname, "../index.js"), "utf8");
+    const route = source.match(/app\.get\("\/api\/ping",[\s\S]+?\n\}\);/)[0];
+    const probe = jestObject.fn(async () => ({ reachable: true }));
+    const peerServer = { id: "peer-a", url: "http://peer.invalid" };
+    const registry = new PingTargets();
+    registry.record(peerServer, [{ host_ip: "192.168.1.20", host_port: 8080, owner: "fixture", source: "docker" }]);
+    const app = express();
+    app.use((request, _response, next) => { request.apiKeyServerId = "local"; next(); });
+    vm.runInNewContext(route, {
+      app,
+      requireAuthOrApiKey: (_request, _response, next) => next(),
+      requireLocalApiKeyScope,
+      pingRequestLimit: (_request, _response, next) => next(),
+      pingTargets: registry,
+      testProtocol: probe,
+      detectServiceType: () => ({ type: "web", name: "fixture" }),
+      determineServiceStatus: () => ({ status: "accessible", color: "green" }),
+      fs: { existsSync: () => false }, process: { env: {} },
+      logPingDebug() {}, logger: { setDebugEnabled() {} },
+      db: { prepare: () => ({ get: () => peerServer }) },
+    });
+    const server = app.listen(0, "127.0.0.1");
+    try {
+      await once(server, "listening");
+      const response = await fetch(`http://127.0.0.1:${server.address().port}/api/ping?server_id=peer-a&host_ip=192.168.1.20&host_port=8080`, {
+        headers: { Connection: "close" },
+      });
+      expect(response.status).toBe(403);
+      expect((await response.json()).error).toBe("API key access is restricted to the local server");
       expect(probe).not.toHaveBeenCalled();
     } finally {
       server.closeAllConnections();

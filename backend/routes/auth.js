@@ -229,6 +229,10 @@ router.post('/login', async (req, res) => {
             return res.status(500).json({ error: 'Recovery failed' });
           }
 
+          if (typeof req.sessionStore?.destroyOthers === 'function') {
+            req.sessionStore.destroyOthers(req.sessionID);
+          }
+
           logger.info(`Recovery key used for user: ${user.username}`);
 
           return res.json({
@@ -354,19 +358,31 @@ router.post('/change-password', requireAuth, async (req, res) => {
 
     db.prepare('UPDATE users SET password_hash = ? WHERE id = ?').run(passwordHash, user.id);
 
-    delete req.session.requirePasswordChange;
-
-    req.session.save((saveErr) => {
-      if (saveErr) {
-        logger.error('Session save failed:', saveErr.message);
+    req.session.regenerate((regenErr) => {
+      if (regenErr) {
+        logger.error('Session regeneration failed:', regenErr.message);
         return res.status(500).json({ error: 'Password change failed' });
       }
 
-      logger.info(`Password changed for user: ${user.username}`);
+      req.session.userId = user.id;
+      req.session.username = user.username;
 
-      res.json({
-        success: true,
-        message: 'Password changed successfully'
+      req.session.save((saveErr) => {
+        if (saveErr) {
+          logger.error('Session save failed:', saveErr.message);
+          return res.status(500).json({ error: 'Password change failed' });
+        }
+
+        if (typeof req.sessionStore?.destroyOthers === 'function') {
+          req.sessionStore.destroyOthers(req.sessionID);
+        }
+
+        logger.info(`Password changed for user: ${user.username}`);
+
+        res.json({
+          success: true,
+          message: 'Password changed successfully'
+        });
       });
     });
   } catch (error) {

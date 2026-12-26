@@ -1,4 +1,5 @@
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
+import { apiFetch } from '@/lib/api-fetch';
 
 const STORAGE_KEY = 'portracker.componentOverrides.v1';
 const VALID_ROLES = new Set(['core_runtime', 'core_access', 'support', 'job_expected_exit', 'unknown']);
@@ -39,7 +40,7 @@ function writeToStorage(map) {
 }
 
 async function fetchJsonOk(input, init) {
-  const res = await fetch(input, init);
+  const res = await apiFetch(input, init);
   if (!res.ok) {
     const err = new Error('HTTP ' + res.status);
     err.status = res.status;

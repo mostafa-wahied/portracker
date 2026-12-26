@@ -3,6 +3,7 @@
 const fs = require('fs').promises;
 const path = require('path');
 const { Logger } = require('./logger');
+const { readProcessCapabilities, formatLowOwnerResolutionWarning } = require('./proc-caps');
 
 class ProcParser {
   constructor(procPath = '/proc') {
@@ -160,15 +161,7 @@ class ProcParser {
       }
       this.logger.debug(`TCP targeted fd-scan fallback resolved additional=${addResolved}`);
       if ((resolvedOwners + addResolved) < Math.floor(ports.length * 0.5)) {
-        if (this.isContainerized) {
-          this.logger.warn(
-            'Low owner resolution via /proc. Hint: On Docker Desktop (macOS/Windows), enable cap_add: [SYS_ADMIN] to allow namespace tools (nsenter) in collectors; on Linux hosts, ensure cap_add: [SYS_PTRACE] and security_opt: [apparmor:unconfined] with /proc:/host/proc:ro.'
-          );
-        } else {
-          this.logger.warn(
-            'Low owner resolution via /proc. Hint: Grant cap_add: [SYS_PTRACE] and security_opt: [apparmor:unconfined], and mount /proc from the host if running in a container (e.g., /proc:/host/proc:ro).'
-          );
-        }
+        this._warnLowOwnerResolution();
       }
     }
     
@@ -243,19 +236,24 @@ class ProcParser {
       }
       this.logger.debug(`UDP targeted fd-scan fallback resolved additional=${addResolved}`);
       if ((resolvedOwners + addResolved) < Math.floor(ports.length * 0.5)) {
-        if (this.isContainerized) {
-          this.logger.warn(
-            'Low owner resolution via /proc. Hint: On Docker Desktop (macOS/Windows), enable cap_add: [SYS_ADMIN] to allow namespace tools (nsenter) in collectors; on Linux hosts, ensure cap_add: [SYS_PTRACE] and security_opt: [apparmor:unconfined] with /proc:/host/proc:ro.'
-          );
-        } else {
-          this.logger.warn(
-            'Low owner resolution via /proc. Hint: Grant cap_add: [SYS_PTRACE] and security_opt: [apparmor:unconfined], and mount /proc from the host if running in a container (e.g., /proc:/host/proc:ro).'
-          );
-        }
+        this._warnLowOwnerResolution();
       }
     }
     
     return ports;
+  }
+
+  _warnLowOwnerResolution() {
+    if (this._lowOwnerResolutionWarned) {
+      return;
+    }
+    this._lowOwnerResolutionWarned = true;
+    this.logger.warn(
+      formatLowOwnerResolutionWarning({
+        isContainerized: this.isContainerized,
+        capabilities: readProcessCapabilities(),
+      })
+    );
   }
 
   /** Test if /proc parsing is working effectively */
